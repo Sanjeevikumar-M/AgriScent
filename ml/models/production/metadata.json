@@ -1,0 +1,70 @@
+{
+  "model_id": "logisticregression-v1.2",
+  "model_version": "rf-v1.2",
+  "algorithm": "LogisticRegression",
+  "accuracy": 0.9825,
+  "f1_score": 0.9825,
+  "training_samples": 1600,
+  "test_samples": 400,
+  "training_dataset": "simulated_voc_dataset.csv",
+  "features": [
+    "mq3",
+    "mq135",
+    "mq136",
+    "mq7",
+    "mq138",
+    "temperature",
+    "humidity",
+    "soil_moisture",
+    "light_intensity",
+    "voc_total",
+    "voc_mean",
+    "voc_std",
+    "voc_max",
+    "voc_min",
+    "voc_range",
+    "ratio_mq3_mq138",
+    "ratio_mq135_mq3",
+    "ratio_mq136_mq135",
+    "ratio_mq7_mq136",
+    "disease_voc_index",
+    "pest_voc_index",
+    "drought_risk_index",
+    "mq3_trend",
+    "mq3_slope",
+    "mq3_rolling_std",
+    "mq135_trend",
+    "mq135_slope",
+    "mq135_rolling_std",
+    "mq136_trend",
+    "mq136_slope",
+    "mq136_rolling_std",
+    "mq7_trend",
+    "mq7_slope",
+    "mq7_rolling_std",
+    "mq138_trend",
+    "mq138_slope",
+    "mq138_rolling_std"
+  ],
+  "classes": [
+    "disease",
+    "drought_stress",
+    "healthy",
+    "pest",
+    "ripening"
+  ],
+  "benchmark_summary": {
+    "RandomForestClassifier": {
+      "accuracy": 0.9775,
+      "f1_score": 0.9775
+    },
+    "LogisticRegression": {
+      "accuracy": 0.9825,
+      "f1_score": 0.9825
+    },
+    "SVC": {
+      "accuracy": 0.9775,
+      "f1_score": 0.9775
+    }
+  }
+}

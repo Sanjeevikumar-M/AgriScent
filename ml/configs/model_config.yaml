@@ -1,0 +1,30 @@
+# AgriScent Machine Learning Configuration
+
+project:
+  name: AgriScent Plant VOC Monitoring
+  version: 1.2.0
+
+data:
+  simulated_dir: ml/data/raw/simulated
+  laboratory_dir: ml/data/raw/laboratory
+  field_dir: ml/data/raw/field
+  processed_dir: ml/data/processed
+  target_column: condition
+
+preprocessing:
+  baseline_normalize: true
+  environmental_compensation: true
+  window_size: 30
+
+model:
+  active_algorithm: RandomForestClassifier
+  n_estimators: 100
+  random_state: 42
+  test_size: 0.2
+  stratify: true
+  registry_dir: ml/models/production
+
+evaluation:
+  reports_dir: ml/reports
+  save_pca_plot: true
+  save_confusion_matrix: true
