@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriScent - Plant Monitoring Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .logo {
+            color: white;
+            font-size: 1.8rem;
+            font-weight: bold;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            color: white;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.connected { background: #4CAF50; }
+        .status-dot.disconnected { background: #f44336; }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(76, 175, 80, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        .card h3 {
+            margin-bottom: 1rem;
+            color: #333;
+            font-size: 1.2rem;
+        }
+
+        .sensor-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .sensor-item {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 8px;
+            text-align: center;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .sensor-item:hover {
+            transform: translateY(-2px);
+            border-color: #667eea;
+        }
+
+        .sensor-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 0.5rem 0;
+        }
+
+        .sensor-label {
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .alert-panel {
+            grid-column: 1 / -1;
+        }
+
+        .alert {
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            font-weight: 500;
+        }
+
+        .alert.high {
+            background: #ffebee;
+            color: #c62828;
+            border-left: 4px solid #c62828;
+        }
+
+        .alert.medium {
+            background: #fff3e0;
+            color: #ef6c00;
+            border-left: 4px solid #ef6c00;
+        }
+
+        .alert.low {
+            background: #e8f5e8;
+            color: #2e7d32;
+            border-left: 4px solid #2e7d32;
+        }
+
+        .alert-icon {
+            font-size: 1.5rem;
+            margin-right: 1rem;
+        }
+
+        .condition-display {
+            text-align: center;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 1rem;
+        }
+
+        .condition-display.healthy {
+            background: linear-gradient(135deg, #4CAF50, #8BC34A);
+            color: white;
+        }
+
+        .condition-display.disease {
+            background: linear-gradient(135deg, #f44336, #e57373);
+            color: white;
+        }
+
+        .condition-display.pest {
+            background: linear-gradient(135deg, #FF9800, #FFB74D);
+            color: white;
+        }
+
+        .condition-display.drought_stress {
+            background: linear-gradient(135deg, #2196F3, #64B5F6);
+            color: white;
+        }
+
+        .condition-display.ripening {
+            background: linear-gradient(135deg, #9C27B0, #BA68C8);
+            color: white;
+        }
+
+        .condition-title {
+            font-size: 2rem;
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+
+        .confidence {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-top: 1rem;
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .connection-info {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem;
+            border-radius: 8px;
+            color: white;
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 768px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .controls {
+                flex-direction: column;
+            }
+            
+            .header {
+                padding: 1rem;
+                flex-direction: column;
+                gap: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo">🌱 AgriScent Dashboard</div>
+        <div class="status">
+            <div id="statusDot" class="status-dot disconnected"></div>
+            <span id="statusText">Connecting...</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="controls">
+            <button class="btn" onclick="startDemo()">🚀 Start Demo</button>
+            <button class="btn" onclick="stopDemo()">⏸️ Stop Demo</button>
+            <button class="btn" onclick="clearData()">🗑️ Clear Data</button>
+            <button class="btn" onclick="exportData()">💾 Export Data</button>
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- Current Condition -->
+            <div class="card">
+                <h3>🎯 Current Plant Condition</h3>
+                <div id="conditionDisplay" class="condition-display healthy">
+                    <div class="condition-title">HEALTHY</div>
+                    <div class="confidence">Confidence: 95%</div>
+                </div>
+                <div id="lastUpdate">Last Update: --</div>
+            </div>
+
+            <!-- VOC Sensors -->
+            <div class="card">
+                <h3>🌬️ VOC Sensors (PPM)</h3>
+                <div class="sensor-grid">
+                    <div class="sensor-item">
+                        <div id="mq3Value" class="sensor-value">--</div>
+                        <div class="sensor-label">MQ-3<br>(Alcohol)</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="mq135Value" class="sensor-value">--</div>
+                        <div class="sensor-label">MQ-135<br>(Air Quality)</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="mq136Value" class="sensor-value">--</div>
+                        <div class="sensor-label">MQ-136<br>(H2S)</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="mq7Value" class="sensor-value">--</div>
+                        <div class="sensor-label">MQ-7<br>(CO)</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="mq138Value" class="sensor-value">--</div>
+                        <div class="sensor-label">MQ-138<br>(Ethanol)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Environmental Sensors -->
+            <div class="card">
+                <h3>🌡️ Environmental Conditions</h3>
+                <div class="sensor-grid">
+                    <div class="sensor-item">
+                        <div id="tempValue" class="sensor-value">--°C</div>
+                        <div class="sensor-label">Temperature</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="humidValue" class="sensor-value">--%</div>
+                        <div class="sensor-label">Humidity</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="soilValue" class="sensor-value">--%</div>
+                        <div class="sensor-label">Soil Moisture</div>
+                    </div>
+                    <div class="sensor-item">
+                        <div id="lightValue" class="sensor-value">-- lux</div>
+                        <div class="sensor-label">Light</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts -->
+            <div class="card">
+                <h3>📈 VOC Sensor Trends</h3>
+                <div class="chart-container">
+                    <canvas id="vocChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>🌡️ Environmental Trends</h3>
+                <div class="chart-container">
+                    <canvas id="envChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Alerts Panel -->
+            <div class="card alert-panel">
+                <h3>🚨 Recent Alerts</h3>
+                <div id="alertsList">
+                    <div class="alert low">
+                        <div class="alert-icon">ℹ️</div>
+                        <div>
+                            <div>System initialized successfully</div>
+                            <small>Waiting for sensor data...</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="connection-info">
+            <h4>📡 Connection Info</h4>
+            <p><strong>MQTT Broker:</strong> broker.hivemq.com:1883</p>
+            <p><strong>Data Topic:</strong> agriscent/sensor_data</p>
+            <p><strong>Alert Topic:</strong> agriscent/alerts</p>
+            <p><strong>Device ID:</strong> <span id="deviceId">--</span></p>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let isDemo = false;
+        let demoInterval;
+        let sensorData = [];
+        let maxDataPoints = 20;
+
+        // Chart configurations
+        const vocChart = new Chart(document.getElementById('vocChart'), {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'MQ-3', data: [], borderColor: '#FF6384', tension: 0.1 },
+                    { label: 'MQ-135', data: [], borderColor: '#36A2EB', tension: 0.1 },
+                    { label: 'MQ-136', data: [], borderColor: '#FFCE56', tension: 0.1 },
+                    { label: 'MQ-7', data: [], borderColor: '#4BC0C0', tension: 0.1 },
+                    { label: 'MQ-138', data: [], borderColor: '#9966FF', tension: 0.1 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: 'PPM' } },
+                    x: { title: { display: true, text: 'Time' } }
+                },
+                plugins: { legend: { position: 'top' } }
+            }
+        });
+
+        const envChart = new Chart(document.getElementById('envChart'), {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Temperature (°C)', data: [], borderColor: '#FF6384', yAxisID: 'y' },
+                    { label: 'Humidity (%)', data: [], borderColor: '#36A2EB', yAxisID: 'y1' },
+                    { label: 'Soil Moisture (%)', data: [], borderColor: '#FFCE56', yAxisID: 'y1' }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { type: 'linear', display: true, position: 'left' },
+                    y1: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false } }
+                },
+                plugins: { legend: { position: 'top' } }
+            }
+        });
+
+        // Simulated sensor data generator
+        function generateSensorData(condition = 'healthy') {
+            const baseValues = {
+                mq3: 200, mq135: 150, mq136: 180, mq7: 120, mq138: 160,
+                temperature: 28, humidity: 65, soil_moisture: 45, light_intensity: 800
+            };
+
+            let data = { ...baseValues };
+
+            // Add noise
+            Object.keys(data).forEach(key => {
+                data[key] += (Math.random() - 0.5) * 20;
+            });
+
+            // Condition-specific modifications
+            switch(condition) {
+                case 'disease':
+                    data.mq3 += Math.random() * 80 + 40;
+                    data.mq138 += Math.random() * 60 + 30;
+                    data.mq135 += Math.random() * 40 + 20;
+                    break;
+                case 'pest':
+                    data.mq136 += Math.random() * 60 + 30;
+                    data.mq7 += Math.random() * 50 + 25;
+                    data.mq135 += Math.random() * 30 + 15;
+                    break;
+                case 'drought_stress':
+                    data.soil_moisture = Math.max(10, data.soil_moisture - 30);
+                    data.mq135 += Math.random() * 40 + 20;
+                    data.temperature += Math.random() * 5 + 2;
+                    break;
+                case 'ripening':
+                    data.mq7 += Math.random() * 80 + 40;
+                    data.mq3 += Math.random() * 60 + 30;
+                    data.mq138 += Math.random() * 50 + 25;
+                    break;
+            }
+
+            return data;
+        }
+
+        // Update dashboard with sensor data
+        function updateDashboard(data, condition = 'healthy', confidence = 0.95) {
+            // Update sensor values
+            document.getElementById('mq3Value').textContent = data.mq3.toFixed(1);
+            document.getElementById('mq135Value').textContent = data.mq135.toFixed(1);
+            document.getElementById('mq136Value').textContent = data.mq136.toFixed(1);
+            document.getElementById('mq7Value').textContent = data.mq7.toFixed(1);
+            document.getElementById('mq138Value').textContent = data.mq138.toFixed(1);
+
+            document.getElementById('tempValue').textContent = data.temperature.toFixed(1) + '°C';
+            document.getElementById('humidValue').textContent = data.humidity.toFixed(1) + '%';
+            document.getElementById('soilValue').textContent = data.soil_moisture.toFixed(1) + '%';
+            document.getElementById('lightValue').textContent = data.light_intensity.toFixed(0) + ' lux';
+
+            // Update condition display
+            const conditionDisplay = document.getElementById('conditionDisplay');
+            conditionDisplay.className = `condition-display ${condition}`;
+            conditionDisplay.querySelector('.condition-title').textContent = condition.toUpperCase().replace('_', ' ');
+            conditionDisplay.querySelector('.confidence').textContent = `Confidence: ${(confidence * 100).toFixed(0)}%`;
+
+            document.getElementById('lastUpdate').textContent = `Last Update: ${new Date().toLocaleTimeString()}`;
+
+            // Store data for charts
+            const timestamp = new Date().toLocaleTimeString();
+            sensorData.push({ timestamp, ...data, condition });
+
+            // Limit data points
+            if (sensorData.length > maxDataPoints) {
+                sensorData.shift();
+            }
+
+            // Update charts
+            updateCharts();
+
+            // Add alert if not healthy
+            if (condition !== 'healthy') {
+                addAlert(condition, confidence);
+            }
+        }
+
+        // Update charts
+        function updateCharts() {
+            const labels = sensorData.map(d => d.timestamp);
+
+            // Update VOC chart
+            vocChart.data.labels = labels;
+            vocChart.data.datasets[0].data = sensorData.map(d => d.mq3);
+            vocChart.data.datasets[1].data = sensorData.map(d => d.mq135);
+            vocChart.data.datasets[2].data = sensorData.map(d => d.mq136);
+            vocChart.data.datasets[3].data = sensorData.map(d => d.mq7);
+            vocChart.data.datasets[4].data = sensorData.map(d => d.mq138);
+            vocChart.update('none');
+
+            // Update environmental chart
+            envChart.data.labels = labels;
+            envChart.data.datasets[0].data = sensorData.map(d => d.temperature);
+            envChart.data.datasets[1].data = sensorData.map(d => d.humidity);
+            envChart.data.datasets[2].data = sensorData.map(d => d.soil_moisture);
+            envChart.update('none');
+        }
+
+        // Add alert to panel
+        function addAlert(condition, confidence) {
+            const alertsList = document.getElementById('alertsList');
+            
+            const alertLevels = {
+                'disease': 'high',
+                'pest': 'high', 
+                'drought_stress': 'medium',
+                'ripening': 'low'
+            };
+
+            const alertMessages = {
+                'disease': '🚨 Disease detected!',
+                'pest': '🐛 Pest activity detected!',
+                'drought_stress': '💧 Water stress detected!',
+                'ripening': '🍎 Ripening detected!'
+            };
+
+            const actions = {
+                'disease': 'Scout field immediately, consider fungicide',
+                'pest': 'Check for pest damage, apply pesticide',
+                'drought_stress': 'Increase irrigation frequency',
+                'ripening': 'Plan harvest timing'
+            };
+
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert ${alertLevels[condition]}`;
+            alertDiv.innerHTML = `
+                <div class="alert-icon">${condition === 'disease' ? '🚨' : condition === 'pest' ? '🐛' : condition === 'drought_stress' ? '💧' : '🍎'}</div>
+                <div>
+                    <div>${alertMessages[condition]} (${(confidence * 100).toFixed(0)}%)</div>
+                    <small>${actions[condition]}</small>
+                    <small style="display: block; margin-top: 5px;">${new Date().toLocaleTimeString()}</small>
+                </div>
+            `;
+
+            alertsList.insertBefore(alertDiv, alertsList.firstChild);
+
+            // Limit alerts
+            while (alertsList.children.length > 10) {
+                alertsList.removeChild(alertsList.lastChild);
+            }
+        }
+
+        // Demo functions
+        function startDemo() {
+            if (isDemo) return;
+            
+            isDemo = true;
+            document.getElementById('statusDot').className = 'status-dot connected';
+            document.getElementById('statusText').textContent = 'Demo Mode';
+
+            const conditions = ['healthy', 'healthy', 'disease', 'pest', 'healthy', 'drought_stress', 'ripening'];
+            let conditionIndex = 0;
+
+            demoInterval = setInterval(() => {
+                const currentCondition = conditions[conditionIndex % conditions.length];
+                const confidence = 0.85 + Math.random() * 0.1;
+                const data = generateSensorData(currentCondition);
+                
+                updateDashboard(data, currentCondition, confidence);
+                conditionIndex++;
+            }, 3000);
+
+            // Update device ID
+            document.getElementById('deviceId').textContent = 'DEMO-' + Math.random().toString(16).substr(2, 8).toUpperCase();
+        }
+
+        function stopDemo() {
+            isDemo = false;
+            if (demoInterval) {
+                clearInterval(demoInterval);
+            }
+            document.getElementById('statusDot').className = 'status-dot disconnected';
+            document.getElementById('statusText').textContent = 'Demo Stopped';
+        }
+
+        function clearData() {
+            sensorData = [];
+            updateCharts();
+            document.getElementById('alertsList').innerHTML = `
+                <div class="alert low">
+                    <div class="alert-icon">ℹ️</div>
+                    <div>
+                        <div>Data cleared</div>
+                        <small>Ready for new data...</small>
+                    </div>
+                </div>
+            `;
+        }
+
+        function exportData() {
+            const dataStr = JSON.stringify(sensorData, null, 2);
+            const dataBlob = new Blob([dataStr], {type: 'application/json'});
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `agriscent_data_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+        }
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🌱 AgriScent Dashboard Initialized');
+            
+            // Auto-start demo after 2 seconds
+            setTimeout(() => {
+                startDemo();
+            }, 2000);
+        });
+    </script>
+</body>
+</html>
